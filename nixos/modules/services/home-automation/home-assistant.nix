@@ -324,6 +324,21 @@ in
       '';
     };
 
+    customStaticHttpFiles = mkOption {
+      type = types.listOf (types.coercedTo types.path (x: "${x}") types.pathInStore);
+      default = [ ];
+      /*
+      example = literalExpression ''
+        # TODO
+      '';
+      */
+      /*
+      description = ''
+        # TODO
+      '';
+      */
+    };
+
     config = mkOption {
       type = types.nullOr (
         types.submodule {
@@ -649,6 +664,7 @@ in
       reloadTriggers =
         optionals (cfg.config != null) [ configFile ]
         ++ optionals (cfg.lovelaceConfig != null || cfg.lovelaceConfigFile != null) [ lovelaceConfigFile ];
+      # TODO should I add to this?
 
       preStart =
         let
@@ -681,6 +697,30 @@ in
             else
               ''
                 rm -f "${cfg.configDir}/www/nixos-lovelace-modules"
+              '';
+          # TODO make this more like 'copyBlueprints' below
+          copyCustomStaticHttpFiles =
+            let
+              httpDir = "${cfg.configDir}/www/custom";
+            in
+            if cfg.customStaticHttpFiles != [ ] then
+              ''
+                rm -rf "${httpDir}"
+                mkdir -p "${httpDir}"
+                ${lib.concatMapStrings (filepath:
+                  let
+                    filename =
+                      if isStorePath filepath then
+                        substring 33 (-1) (baseNameOf filepath)
+                      else
+                        baseNameOf filepath;
+                  in ''
+                    ln -fns ${escapeShellArg filepath} ${escapeShellArg "${httpDir}/${filename}"}
+                  '') cfg.customStaticHttpFiles}
+              ''
+            else
+              ''
+                rm -rf "${httpDir}"
               '';
           copyCustomComponents = ''
             mkdir -p "${cfg.configDir}/custom_components"
@@ -728,6 +768,7 @@ in
         (optionalString (cfg.config != null) copyConfig)
         + (optionalString (cfg.lovelaceConfig != null) copyLovelaceConfig)
         + copyCustomLovelaceModules
+        + copyCustomStaticHttpFiles
         + copyCustomComponents
         + removeBlueprints
         + copyBlueprints;
